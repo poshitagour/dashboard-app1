@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EcoVision Pro — ESG Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+:root {
+    --bg: #0f1f2f;
+    --panel: #15232b;
+    --muted: #a0aec0;
+    --teal: #14b8a6;
+    --light-green: #84cc16;
+    --mint: #6ee7b7;
+    --forest-green: #047857;
+    --fern-green: #4d7c0f;
+    --sage-green: #86a67c;
+    --radius: 14px;
+}
+* { box-sizing: border-box; }
+body { margin: 0; font-family: 'Inter', sans-serif; background: var(--bg); color: #e6eef8; }
+.dashboard { display: grid; grid-template-columns: 260px 1fr; min-height: 100vh; }
+.sidebar { background: var(--panel); padding: 20px; display: flex; flex-direction: column; gap: 20px; }
+.sidebar h1 { margin: 0; font-size: 22px; color: var(--mint); }
+.nav-item { padding: 12px; border-radius: var(--radius); cursor: pointer; color: var(--muted); transition: 0.2s; }
+.nav-item.active { background: rgba(20,184,166,0.1); color: #fff; }
+.main { padding: 20px; display: grid; grid-template-rows: auto auto 1fr auto; gap: 20px; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; }
+.kpi-card { background: var(--panel); padding: 16px; border-radius: var(--radius); display: flex; flex-direction: column; gap: 8px; border: 1px solid rgba(255,255,255,0.03); }
+.kpi-label { font-size: 12px; color: var(--muted); text-transform: uppercase; }
+.kpi-value { font-size: 28px; font-weight: bold; }
+.kpi-change { font-size: 14px; padding: 4px 8px; border-radius: 999px; display: inline-block; font-weight: 600; }
+.controls { display: flex; justify-content: flex-end; gap: 10px; }
+.select { padding: 10px; border-radius: var(--radius); background: var(--panel); border: 1px solid rgba(255,255,255,0.05); color: #e6eef8; font-weight: 600; cursor: pointer; }
+.button { padding: 10px 14px; border-radius: var(--radius); font-weight: 700; cursor: pointer; border: none; }
+.btn-primary { background: var(--teal); color: #fff; transition: 0.2s; }
+.btn-primary:hover { background: var(--mint); }
+.btn-ghost { background: transparent; border: 1px solid rgba(255,255,255,0.05); color: var(--muted); }
+.btn-ghost:hover { background: rgba(255,255,255,0.05); }
+.charts { display: grid; grid-template-columns: 1.5fr 1fr; gap: 20px; }
+.bottom-charts { display: grid; grid-template-columns: repeat(3,1fr); gap: 20px; }
+.panel { background: var(--panel); border-radius: var(--radius); padding: 16px; border: 1px solid rgba(255,255,255,0.03); display: flex; flex-direction: column; }
+.panel h3 { margin: 0 0 6px 0; font-size: 16px; }
+.panel .meta { font-size: 13px; color: var(--muted); margin-bottom: 12px; }
+.chart-container { flex: 1; min-height: 0; position: relative; }
+.chart-container canvas { max-height: 300px; }
+@media(max-width: 1100px) { .charts { grid-template-columns: 1fr; } .bottom-charts { grid-template-columns: 1fr 1fr; } }
+@media(max-width: 720px) { .dashboard { grid-template-columns: 1fr; } .bottom-charts { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="dashboard">
+  <aside class="sidebar">
+    <h1>🌿 EcoVision Pro</h1>
+    <div class="nav">
+      <div class="nav-item active">📊 Dashboard</div>
+    </div>
+    <div style="font-size:12px;color:var(--muted)">Last sync: <span id="lastSync">—</span></div>
+  </aside>
+
+  <main class="main">
+    <div class="controls">
+      <select id="dateRange" class="select">
+        <option value="30">Last 30 days</option>
+        <option value="90">Last 90 days</option>
+        <option value="365">Last 1 year</option>
+      </select>
+      <button id="refreshBtn" class="button btn-primary">🔄 Refresh</button>
+      <button id="saveSnapshotBtn" class="button btn-ghost">💾 Snapshot</button>
+    </div>
+
+    <div class="kpis">
+      <div class="kpi-card">
+        <div class="kpi-label">Carbon Reduction (tCO₂)</div>
+        <div class="kpi-value" id="carbonValue">0</div>
+        <div class="kpi-change" id="carbonChange">—</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Energy Savings (MWh)</div>
+        <div class="kpi-value" id="energyValue">0</div>
+        <div class="kpi-change" id="energyChange">—</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Social Initiatives</div>
+        <div class="kpi-value" id="socialValue">0</div>
+        <div class="kpi-change" id="socialChange">—</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Governance Score</div>
+        <div class="kpi-value" id="governanceValue">0</div>
+        <div class="kpi-change" id="govChange">—</div>
+      </div>
+    </div>
+
+    <div class="charts">
+      <div class="panel">
+        <h3>Carbon Reduction Trend</h3>
+        <div class="meta">tCO₂ over time</div>
+        <div class="chart-container">
+          <canvas id="carbonTrend"></canvas>
+        </div>
+      </div>
+      <div class="panel">
+        <h3>Energy vs Carbon</h3>
+        <div class="meta">Comparative bar chart</div>
+        <div class="chart-container">
+          <canvas id="energyVsCarbon"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <div class="bottom-charts">
+      <div class="panel">
+        <h3>Social Impact Breakdown</h3>
+        <div class="meta">Projects by type</div>
+        <div class="chart-container">
+          <canvas id="socialPie"></canvas>
+        </div>
+      </div>
+      <div class="panel">
+        <h3>Governance Score Trend</h3>
+        <div class="meta">Score over time</div>
+        <div class="chart-container">
+          <canvas id="governanceTrend"></canvas>
+        </div>
+      </div>
+      <div class="panel">
+        <h3>Data Management</h3>
+        <div class="meta">Dashboard controls</div>
+        <button id="resetBtn" class="button btn-ghost" style="margin-top:auto;">🔄 Reset Dashboard</button>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script>
+// Data generation based on date range
+const dataConfigs = {
+  30: { points: 5, labels: ["-28d", "-21d", "-14d", "-7d", "Now"], multiplier: 1 },
+  90: { points: 6, labels: ["-75d", "-60d", "-45d", "-30d", "-15d", "Now"], multiplier: 1.5 },
+  365: { points: 7, labels: ["-10m", "-8m", "-6m", "-4m", "-2m", "-1m", "Now"], multiplier: 3 }
+};
+
+const defaultState = {
+  carbon: 1200,
+  energy: 350,
+  social: 25,
+  governance: 78,
+  dateRange: "30"
+};
+
+let state = JSON.parse(JSON.stringify(defaultState));
+
+function generateHistoricalData(baseValue, points, variance, trend = 0) {
+  const data = [];
+  let current = baseValue - (points - 1) * trend;
+  for (let i = 0; i < points; i++) {
+    data.push(Math.round(current + (Math.random() - 0.5) * variance));
+    current += trend;
+  }
+  return data;
+}
+
+function updateHistoricalData() {
+  const config = dataConfigs[state.dateRange];
+  state.carbonHistory = generateHistoricalData(state.carbon, config.points, 100, 50);
+  state.energyHistory = generateHistoricalData(state.energy, config.points, 30, 10);
+  state.governanceHistory = generateHistoricalData(state.governance, config.points, 5, 2);
+  state.socialBreakdown = { Education: 10, Health: 8, Community: 7 };
+}
+
+function rand(min, max) { return Math.round(Math.random() * (max - min) + min); }
+
+function updateKPI() {
+  const setChange = (id, val, prev) => {
+    const el = document.getElementById(id);
+    const diff = val - prev;
+    el.textContent = diff >= 0 ? `↑ ${diff}` : `↓ ${Math.abs(diff)}`;
+    el.style.background = diff >= 0 ? '#10b981' : '#ef4444';
+  };
+
+  const prevCarbon = state.carbonHistory[state.carbonHistory.length - 2] || state.carbon;
+  const prevEnergy = state.energyHistory[state.energyHistory.length - 2] || state.energy;
+  const prevGov = state.governanceHistory[state.governanceHistory.length - 2] || state.governance;
+
+  setChange('carbonChange', state.carbon, prevCarbon);
+  setChange('energyChange', state.energy, prevEnergy);
+  setChange('socialChange', state.social, state.social);
+  setChange('govChange', state.governance, prevGov);
+
+  document.getElementById('carbonValue').textContent = state.carbon.toLocaleString();
+  document.getElementById('energyValue').textContent = state.energy.toLocaleString();
+  document.getElementById('socialValue').textContent = state.social;
+  document.getElementById('governanceValue').textContent = state.governance;
+  document.getElementById('lastSync').textContent = new Date().toLocaleString();
+}
+
+// Initialize data
+updateHistoricalData();
+
+// Chart configurations
+const carbonTrendChart = new Chart(document.getElementById('carbonTrend').getContext('2d'), {
+  type: 'line',
+  data: {
+    labels: dataConfigs[state.dateRange].labels,
+    datasets: [{
+      label: 'Carbon tCO₂',
+      data: state.carbonHistory,
+      borderColor: '#14b8a6',
+      backgroundColor: 'rgba(20,184,166,0.2)',
+      fill: true,
+      tension: 0.3,
+      pointRadius: 6,
+      pointHoverRadius: 8,
+      pointBackgroundColor: '#6ee7b7'
+    }]
+  },
+  options: {
+    responsive: true,
+    maintainAspectRatio: true,
+    aspectRatio: 2,
+    plugins: {
+      legend: { display: true, labels: { color: '#fff' } },
+      tooltip: { mode: 'index', intersect: false }
+    },
+    scales: {
+      y: { beginAtZero: true, ticks: { color: '#fff' } },
+      x: { ticks: { color: '#fff' } }
+    },
+    animation: { duration: 1000, easing: 'easeOutQuart' }
+  }
+});
+
+const energyVsCarbonChart = new Chart(document.getElementById('energyVsCarbon').getContext('2d'), {
+  type: 'bar',
+  data: {
+    labels: dataConfigs[state.dateRange].labels,
+    datasets: [
+      { label: 'Carbon tCO₂', data: state.carbonHistory, backgroundColor: '#047857' },
+      { label: 'Energy MWh', data: state.energyHistory, backgroundColor: '#84cc16' }
+    ]
+  },
+  options: {
+    responsive: true,
+    maintainAspectRatio: true,
+    aspectRatio: 1.5,
+    plugins: {
+      legend: { position: 'top', labels: { color: '#fff' } },
+      tooltip: { mode: 'index', intersect: false }
+    },
+    scales: {
+      y: { beginAtZero: true, ticks: { color: '#fff' } },
+      x: { ticks: { color: '#fff' } }
+    },
+    animation: { duration: 1000, easing: 'easeOutQuart' }
+  }
+});
+
+const socialPieChart = new Chart(document.getElementById('socialPie').getContext('2d'), {
+  type: 'pie',
+  data: {
+    labels: Object.keys(state.socialBreakdown),
+    datasets: [{
+      data: Object.values(state.socialBreakdown),
+      backgroundColor: ['#14b8a6', '#6ee7b7', '#4d7c0f']
+    }]
+  },
+  options: {
+    responsive: true,
+    maintainAspectRatio: true,
+    aspectRatio: 1.2,
+    plugins: {
+      legend: { position: 'bottom', labels: { color: '#fff' } },
+      tooltip: {
+        callbacks: {
+          label: function(ctx) {
+            return `${ctx.label}: ${ctx.parsed}`;
+          }
+        }
+      }
+    },
+    animation: { animateScale: true }
+  }
+});
+
+const governanceTrendChart = new Chart(document.getElementById('governanceTrend').getContext('2d'), {
+  type: 'line',
+  data: {
+    labels: dataConfigs[state.dateRange].labels,
+    datasets: [{
+      label: 'Governance Score',
+      data: state.governanceHistory,
+      borderColor: '#86a67c',
+      backgroundColor: 'rgba(134,166,124,0.2)',
+      fill: true,
+      tension: 0.3,
+      pointRadius: 6,
+      pointHoverRadius: 8,
+      pointBackgroundColor: '#4d7c0f'
+    }]
+  },
+  options: {
+    responsive: true,
+    maintainAspectRatio: true,
+    aspectRatio: 1.2,
+    plugins: {
+      legend: { display: true, labels: { color: '#fff' } },
+      tooltip: { mode: 'index', intersect: false }
+    },
+    scales: {
+      y: { beginAtZero: true, ticks: { color: '#fff' } },
+      x: { ticks: { color: '#fff' } }
+    },
+    animation: { duration: 1000, easing: 'easeOutQuart' }
+  }
+});
+
+// Date range filter
+document.getElementById('dateRange').value = state.dateRange;
+document.getElementById('dateRange').addEventListener('change', () => {
+  state.dateRange = document.getElementById('dateRange').value;
+  updateHistoricalData();
+
+  const config = dataConfigs[state.dateRange];
+  
+  carbonTrendChart.data.labels = config.labels;
+  carbonTrendChart.data.datasets[0].data = state.carbonHistory;
+  carbonTrendChart.update();
+
+  energyVsCarbonChart.data.labels = config.labels;
+  energyVsCarbonChart.data.datasets[0].data = state.carbonHistory;
+  energyVsCarbonChart.data.datasets[1].data = state.energyHistory;
+  energyVsCarbonChart.update();
+
+  governanceTrendChart.data.labels = config.labels;
+  governanceTrendChart.data.datasets[0].data = state.governanceHistory;
+  governanceTrendChart.update();
+
+  updateKPI();
+});
+
+// Refresh button
+document.getElementById('refreshBtn').addEventListener('click', () => {
+  state.carbon += rand(-50, 100);
+  state.energy += rand(-10, 25);
+  state.social += rand(-2, 3);
+  state.governance = Math.min(100, Math.max(0, state.governance + rand(-1, 2)));
+
+  state.carbonHistory.push(state.carbon);
+  state.energyHistory.push(state.energy);
+  state.governanceHistory.push(state.governance);
+
+  const maxPoints = dataConfigs[state.dateRange].points;
+  if (state.carbonHistory.length > maxPoints) {
+    state.carbonHistory.shift();
+    state.energyHistory.shift();
+    state.governanceHistory.shift();
+  }
+
+  updateKPI();
+
+  carbonTrendChart.data.datasets[0].data = state.carbonHistory;
+  carbonTrendChart.update();
+
+  energyVsCarbonChart.data.datasets[0].data = state.carbonHistory;
+  energyVsCarbonChart.data.datasets[1].data = state.energyHistory;
+  energyVsCarbonChart.update();
+
+  governanceTrendChart.data.datasets[0].data = state.governanceHistory;
+  governanceTrendChart.update();
+});
+
+// Snapshot button
+document.getElementById('saveSnapshotBtn').addEventListener('click', () => {
+  const snapshot = JSON.stringify(state, null, 2);
+  const blob = new Blob([snapshot], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `ecovision_snapshot_${Date.now()}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+  alert('Snapshot downloaded!');
+});
+
+// Reset button
+document.getElementById('resetBtn').addEventListener('click', () => {
+  if (confirm('Are you sure you want to reset the dashboard?')) {
+    state = JSON.parse(JSON.stringify(defaultState));
+    updateHistoricalData();
+
+    document.getElementById('dateRange').value = state.dateRange;
+
+    updateKPI();
+
+    const config = dataConfigs[state.dateRange];
+    carbonTrendChart.data.labels = config.labels;
+    carbonTrendChart.data.datasets[0].data = state.carbonHistory;
+    carbonTrendChart.update();
+
+    energyVsCarbonChart.data.labels = config.labels;
+    energyVsCarbonChart.data.datasets[0].data = state.carbonHistory;
+    energyVsCarbonChart.data.datasets[1].data = state.energyHistory;
+    energyVsCarbonChart.update();
+
+    governanceTrendChart.data.labels = config.labels;
+    governanceTrendChart.data.datasets[0].data = state.governanceHistory;
+    governanceTrendChart.update();
+
+    alert('Dashboard reset to default values!');
+  }
+});
+
+// Initialize
+updateKPI();
+</script>
+</body>
+</html>
